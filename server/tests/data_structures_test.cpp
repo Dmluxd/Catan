@@ -60,6 +60,38 @@ int main() {
     assert(blocked.setVertexOwner(1,2));
     assert(blocked.longestRoad(1)==2);
 
+    // Dijkstra must reject invalid players and choose the cheaper weighted route,
+    // even when that route contains more edges than the alternative.
+    bool invalidPlayerRejected = false;
+    try {
+        (void)blocked.minimumRoadCost(-1, source, 1, 3);
+    } catch (const std::invalid_argument&) {
+        invalidPlayerRejected = true;
+    }
+    assert(invalidPlayerRejected);
+
+    catan::BoardGraph weighted;
+    assert(weighted.addEdge(0, 0, 3, 3));
+    assert(weighted.addEdge(1, 0, 1, 1));
+    assert(weighted.addEdge(2, 1, 2, 1));
+    assert(weighted.addEdge(3, 2, 3, 1));
+    const int weightedSource[] = {0};
+    const auto weightedByRoads = weighted.minimumNewRoads(0, weightedSource, 1, 3);
+    const auto weightedByCost = weighted.minimumRoadCost(0, weightedSource, 1, 3);
+    assert(weightedByRoads.found && weightedByRoads.newRoadCount == 1);
+    assert(weightedByCost.found && weightedByCost.totalCost == 3);
+    assert(weightedByCost.newRoadCount == 3);
+    assert(weightedByCost.edges.size() == 3);
+    assert(weightedByCost.edges[0] == 1 && weightedByCost.edges[1] == 2 &&
+           weightedByCost.edges[2] == 3);
+
+    // Multi-source search starts from the closest reachable source and handles
+    // invalid/duplicate source IDs without corrupting the reconstructed path.
+    const int multipleSources[] = {-4, 0, 0, 2, 99};
+    const auto multiSource = weighted.minimumRoadCost(0, multipleSources, 5, 3);
+    assert(multiSource.found && multiSource.totalCost == 1);
+    assert(multiSource.edges.size() == 1 && multiSource.edges[0] == 3);
+
     catan::BoardTopology topology(12345);
     assert(topology.tileCount()==19);
     assert(topology.vertexCount()==54);
