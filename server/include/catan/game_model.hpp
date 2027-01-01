@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -133,6 +134,13 @@ struct ResourceBank {
     ResourceSet available{};
 };
 
+struct DiceRollResult {
+    int firstDie{0};
+    int secondDie{0};
+    int total{0};
+    bool productionResolved{false};
+};
+
 class GameState {
 public:
     static constexpr int MinimumPlayers = 3;
@@ -153,10 +161,11 @@ private:
     std::uint64_t nextEventSequence_{1};
     std::uint64_t nextTradeId_{1};
     int turnCount_{0};
+    std::mt19937 diceRng_;
 
 public:
     explicit GameState(int playerCount, std::uint32_t seed = 0xCA7A2027u)
-        : board_(seed), playerCount_(playerCount) {
+        : board_(seed), playerCount_(playerCount), diceRng_(seed ^ 0x9E3779B9u) {
         if (playerCount < MinimumPlayers || playerCount > MaximumPlayers) {
             throw std::invalid_argument("Catan requires exactly 3 or 4 players");
         }
@@ -330,6 +339,71 @@ public:
             return false;
         }
         return true;
+    }
+
+    // Server-side dice roll. Two independent dice are sampled uniformly from 1..6.
+    // A deterministic overload is provided for rule tests and replay validation.
+    DiceRollResult rollDice() {
+        std::uniform_int_distribution<int> die(1, 6);
+        return resolveDiceRoll(die(diceRng_), die(diceRng_));
+    }
+
+    DiceRollResult resolveDiceRoll(int firstDie, int secondDie) {
+        if (phase_ != GamePhase::Playing || firstDie < 1 || firstDie > 6 ||
+            secondDie < 1 || secondDie > 6) return {};
+        DiceRollResult result{firstDie, secondDie, firstDie + secondDie, false};
+        ++stateVersion_;
+        if (result.total == 7) {
+            recordEvent(currentPlayerIndex_, "seven_rolled",
+                        "A 7 was rolled; resource production was skipped");
+            return result;
+        }
+
+        // Calculate every player's demand first. If the bank cannot satisfy the
+        // complete demand for one resource type, nobody receives that type.
+        std::array<ResourceSet, MaximumPlayers> demand{};
+        ResourceSet totalDemand{};
+        for (int tileId = 0; tileId < BoardTopology::TileCount; ++tileId) {
+            const Tile& tile = board_.tile(tileId);
+            if (tile.tokenNumber != result.total || tile.hasRobber ||
+                tile.resource == ResourceType::Desert) continue;
+            for (int vertexId : tile.vertices) {
+                const Vertex& building = vertices_[vertexId];
+                if (building.ownerPlayerId < 0 || building.building == BuildingType::None) continue;
+                const int amount = building.building == BuildingType::City ? 2 : 1;
+                ResourceSet* playerDemand = &demand[building.ownerPlayerId];
+                switch (tile.resource) {
+                    case ResourceType::Wood: playerDemand->wood += amount; totalDemand.wood += amount; break;
+                    case ResourceType::Brick: playerDemand->brick += amount; totalDemand.brick += amount; break;
+                    case ResourceType::Wheat: playerDemand->wheat += amount; totalDemand.wheat += amount; break;
+                    case ResourceType::Wool: playerDemand->wool += amount; totalDemand.wool += amount; break;
+                    case ResourceType::Ore: playerDemand->ore += amount; totalDemand.ore += amount; break;
+                    case ResourceType::Desert: break;
+                }
+            }
+        }
+
+        ResourceSet distributed{};
+        if (bank_.available.wood >= totalDemand.wood) distributed.wood = totalDemand.wood;
+        if (bank_.available.brick >= totalDemand.brick) distributed.brick = totalDemand.brick;
+        if (bank_.available.wheat >= totalDemand.wheat) distributed.wheat = totalDemand.wheat;
+        if (bank_.available.wool >= totalDemand.wool) distributed.wool = totalDemand.wool;
+        if (bank_.available.ore >= totalDemand.ore) distributed.ore = totalDemand.ore;
+
+        for (int playerId = 0; playerId < playerCount_; ++playerId) {
+            ResourceSet received = demand[playerId];
+            if (distributed.wood == 0) received.wood = 0;
+            if (distributed.brick == 0) received.brick = 0;
+            if (distributed.wheat == 0) received.wheat = 0;
+            if (distributed.wool == 0) received.wool = 0;
+            if (distributed.ore == 0) received.ore = 0;
+            players_[playerId].resources += received;
+        }
+        bank_.available -= distributed;
+        result.productionResolved = true;
+        recordEvent(currentPlayerIndex_, "resources_produced",
+                    "Dice production was resolved and resources were distributed");
+        return result;
     }
 
     bool addTrade(int proposerPlayerId, int targetPlayerId,
