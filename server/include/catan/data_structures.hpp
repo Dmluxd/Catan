@@ -94,7 +94,7 @@ public:
     HashMap(){allocate(capacity_);}HashMap(const HashMap&)=delete;HashMap&operator=(const HashMap&)=delete;~HashMap(){for(std::size_t i=0;i<capacity_;++i)delete buckets_[i];delete[]buckets_;}
     bool put(const K&k,const V&v){auto idx=hash_(k)%capacity_;if(!buckets_[idx])buckets_[idx]=new SinglyLinkedList<Entry>();auto* e=buckets_[idx]->findIf([&](const Entry& item){return equal_(item.key,k);});if(e){e->value=v;return false;}buckets_[idx]->pushFront(Entry{k,v});++size_;if(static_cast<double>(size_)/capacity_>0.75)rehash(capacity_*2);return true;}
     V* get(const K&k){auto idx=hash_(k)%capacity_;if(!buckets_[idx])return nullptr;auto*e=buckets_[idx]->findIf([&](const Entry& item){return equal_(item.key,k);});return e?&e->value:nullptr;}
-    const V* get(const K&k)const{auto idx=hash_(k)%capacity_;if(!buckets_[idx])return nullptr;auto*e=buckets_[idx]->find(Entry{k,V{}});return e?&e->value:nullptr;}
+    const V* get(const K&k)const{auto idx=hash_(k)%capacity_;if(!buckets_[idx])return nullptr;auto*e=buckets_[idx]->findIf([&](const Entry& item){return equal_(item.key,k);});return e?&e->value:nullptr;}
     bool contains(const K&k)const{return get(k)!=nullptr;}
     bool remove(const K&k){auto idx=hash_(k)%capacity_;if(!buckets_[idx])return false;const bool ok=buckets_[idx]->removeIf([&](const Entry& item){return equal_(item.key,k);});if(ok)--size_;return ok;}
     std::size_t size()const noexcept{return size_;}std::size_t bucketCount()const noexcept{return capacity_;}
