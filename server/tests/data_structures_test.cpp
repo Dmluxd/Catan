@@ -2,6 +2,7 @@
 #include "catan/board_graph.hpp"
 #include "catan/board_topology.hpp"
 #include "catan/game_model.hpp"
+#include "catan/tcp_server.hpp"
 #include <cassert>
 #include <string>
 
@@ -350,6 +351,23 @@ int main() {
     assert(!blockedSearch.addEdge(-1, 3, 4, 1));
     assert(!blockedSearch.addEdge(2, 3, 4, 0));
     assert(!blockedSearch.addEdge(2, 3, 3, 1));
+
+
+    // TCP protocol primitives: UTF-8 payloads, escaped strings and malformed fields.
+    {
+        const std::string message = R"({"action":"join","name":"Ali \\"A\\"","note":"ignored"})";
+        std::string action;
+        std::string name;
+        assert(catan::net::validJsonEnvelope(message));
+        assert(catan::net::jsonStringField(message, "action", action));
+        assert(action == "join");
+        assert(catan::net::jsonStringField(message, "name", name));
+        assert(name == "Ali \\"A\\"");
+        assert(!catan::net::jsonStringField(R"({"action":7})", "action", action));
+        assert(!catan::net::jsonStringField(R"({"action":"bad\\u1234"})", "action", action));
+        assert(!catan::net::validJsonEnvelope(R"(["not","an","object"])"));
+        assert(catan::net::jsonEscape("a\\nb") == "a\\\\nb");
+    }
 
     return 0;
 }
