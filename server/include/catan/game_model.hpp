@@ -160,6 +160,7 @@ public:
         if (playerCount < MinimumPlayers || playerCount > MaximumPlayers) {
             throw std::invalid_argument("Catan requires exactly 3 or 4 players");
         }
+        bank_.available = {19, 19, 19, 19, 19};
         for (int i = 0; i < BoardGraph::VertexCount; ++i) vertices_[i] = {i, -1, BuildingType::None};
         for (int i = 0; i < BoardGraph::EdgeCapacity; ++i) {
             const BoardEdge* source = board_.graph().edge(i);
@@ -273,6 +274,64 @@ public:
         return true;
     }
 
+    // Rule-checked construction. Initial settlements are free but must obey the
+    // distance rule; roads must connect to the player's own network.
+    bool buildSettlement(int playerId, int vertexId) {
+        if (!isPlayersTurnOrSetup(playerId) || vertexId < 0 ||
+            vertexId >= BoardGraph::VertexCount || vertices_[vertexId].building != BuildingType::None ||
+            players_[playerId].settlementsBuilt >= 5) return false;
+        const auto& adjacent = board_.graph().neighbors(vertexId);
+        for (std::size_t i = 0; i < adjacent.size(); ++i) {
+            if (vertices_[adjacent[i].neighbor].building != BuildingType::None) return false;
+        }
+        if (phase_ == GamePhase::Playing && !touchesOwnedRoad(vertexId, playerId)) return false;
+
+        const ResourceSet cost = phase_ == GamePhase::Setup
+            ? ResourceSet{} : ResourceSet{1, 1, 1, 1, 0};
+        if (!payCost(playerId, cost)) return false;
+        if (!placeBuilding(playerId, vertexId, BuildingType::Settlement)) {
+            refundCost(playerId, cost);
+            return false;
+        }
+        players_[playerId].victoryPoints += 1;
+        return true;
+    }
+
+    bool upgradeSettlement(int playerId, int vertexId) {
+        if (phase_ != GamePhase::Playing || currentPlayerIndex_ != playerId ||
+            !validPlayerId(playerId) || vertexId < 0 || vertexId >= BoardGraph::VertexCount ||
+            vertices_[vertexId].ownerPlayerId != playerId ||
+            vertices_[vertexId].building != BuildingType::Settlement ||
+            players_[playerId].citiesBuilt >= 4) return false;
+        const ResourceSet cost{0, 0, 2, 0, 3};
+        if (!payCost(playerId, cost)) return false;
+        vertices_[vertexId].building = BuildingType::City;
+        ++players_[playerId].citiesBuilt;
+        --players_[playerId].settlementsBuilt;
+        ++players_[playerId].victoryPoints;
+        ++stateVersion_;
+        recordEvent(playerId, "city_upgraded", "A settlement was upgraded to a city");
+        return true;
+    }
+
+    bool buildRoad(int playerId, int edgeId) {
+        if (!isPlayersTurnOrSetup(playerId) || edgeId < 0 ||
+            edgeId >= BoardGraph::EdgeCapacity || edges_[edgeId].ownerPlayerId != -1 ||
+            players_[playerId].roadsBuilt >= 15) return false;
+        const Edge& candidate = edges_[edgeId];
+        const bool connected = roadCanConnectAt(candidate.endpointA, playerId) ||
+                               roadCanConnectAt(candidate.endpointB, playerId);
+        if (!connected) return false;
+        const int amount = candidate.roadLength;
+        const ResourceSet cost{amount, amount, 0, 0, 0};
+        if (!payCost(playerId, cost)) return false;
+        if (!placeRoad(playerId, edgeId)) {
+            refundCost(playerId, cost);
+            return false;
+        }
+        return true;
+    }
+
     bool addTrade(int proposerPlayerId, int targetPlayerId,
                   const ResourceSet& offered, const ResourceSet& requested) {
         if (!validPlayerId(proposerPlayerId) ||
@@ -347,6 +406,44 @@ public:
     const ds::DynamicArray<Trade>& trades() const noexcept { return trades_; }
 
 private:
+    bool isPlayersTurnOrSetup(int playerId) const noexcept {
+        return validPlayerId(playerId) &&
+               (phase_ == GamePhase::Setup ||
+                (phase_ == GamePhase::Playing && currentPlayerIndex_ == playerId));
+    }
+
+    bool touchesOwnedRoad(int vertexId, int playerId) const {
+        const auto& adjacent = board_.graph().neighbors(vertexId);
+        for (std::size_t i = 0; i < adjacent.size(); ++i) {
+            const BoardEdge* road = board_.graph().edge(adjacent[i].edgeId);
+            if (road && road->owner == playerId) return true;
+        }
+        return false;
+    }
+
+    bool roadCanConnectAt(int vertexId, int playerId) const {
+        const Vertex& node = vertices_[vertexId];
+        if (node.building != BuildingType::None) return node.ownerPlayerId == playerId;
+        const auto& adjacent = board_.graph().neighbors(vertexId);
+        for (std::size_t i = 0; i < adjacent.size(); ++i) {
+            const BoardEdge* road = board_.graph().edge(adjacent[i].edgeId);
+            if (road && road->owner == playerId) return true;
+        }
+        return false;
+    }
+
+    bool payCost(int playerId, const ResourceSet& cost) {
+        if (!validPlayerId(playerId) || !players_[playerId].resources.contains(cost)) return false;
+        players_[playerId].resources -= cost;
+        bank_.available += cost;
+        return true;
+    }
+
+    void refundCost(int playerId, const ResourceSet& cost) {
+        players_[playerId].resources += cost;
+        bank_.available -= cost;
+    }
+
     Trade* findTrade(std::uint64_t id) noexcept {
         for (std::size_t i = 0; i < trades_.size(); ++i) if (trades_[i].id == id) return &trades_[i];
         return nullptr;
