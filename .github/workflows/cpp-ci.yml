@@ -4,10 +4,22 @@ on:
   push:
     paths:
       - "server/**"
+      - "src/**"
+      - "electron/**"
+      - "package.json"
+      - "index.html"
+      - "vite.config.ts"
+      - "tsconfig.json"
       - ".github/workflows/cpp-ci.yml"
   pull_request:
     paths:
       - "server/**"
+      - "src/**"
+      - "electron/**"
+      - "package.json"
+      - "index.html"
+      - "vite.config.ts"
+      - "tsconfig.json"
       - ".github/workflows/cpp-ci.yml"
 
 jobs:
@@ -25,3 +37,15 @@ jobs:
         run: cmake --build build --config Debug --parallel
       - name: Test
         run: ctest --test-dir build -C Debug --output-on-failure
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-package-lock
+      - name: TypeScript and Vite build
+        run: npm run build
