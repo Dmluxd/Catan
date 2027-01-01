@@ -117,8 +117,9 @@ public:
 
     // Multi-source BFS over unoccupied edges. Sources are vertices already connected
     // to the player's existing road network; the returned path contains only new roads.
-    RoadPath minimumNewRoads(const int* sources, std::size_t sourceCount, int target) const {
+    RoadPath minimumNewRoads(int playerId, const int* sources, std::size_t sourceCount, int target) const {
         validateTarget(target);
+        if (playerId < 0) throw std::invalid_argument("Invalid player ID");
         RoadPath result;
         if (!sources || sourceCount == 0) return result;
 
@@ -172,7 +173,7 @@ public:
 
     // Multi-source Dijkstra over unoccupied edges, using the project's custom min heap.
     // Edge weight is the required wood amount and also the required brick amount.
-    RoadPath minimumRoadCost(const int* sources, std::size_t sourceCount, int target) const {
+    RoadPath minimumRoadCost(int playerId, const int* sources, std::size_t sourceCount, int target) const {
         validateTarget(target);
         RoadPath result;
         if (!sources || sourceCount == 0) return result;
