@@ -139,8 +139,8 @@ int main() {
     assert(game.player(0).resources==resourcesBeforeInvalid);
     assert(game.adjustResources(1, {0, 0, 2, 0, 1}));
     assert(game.transferResources(0, 1, {1, 1, 0, 0, 0}));
-    assert(game.player(0).resources==catan::ResourceSet{2,1,1,1,0});
-    assert(game.player(1).resources==catan::ResourceSet{1,1,2,0,1});
+    assert(game.player(0).resources==(catan::ResourceSet{2,1,1,1,0}));
+    assert(game.player(1).resources==(catan::ResourceSet{1,1,2,0,1}));
     assert(!game.transferResources(0, 1, {99,0,0,0,0}));
 
     assert(game.placeBuilding(0, 10, catan::BuildingType::Settlement));
