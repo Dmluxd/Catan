@@ -202,5 +202,63 @@ int main() {
     assert(rulesGame.player(0).resources == catan::ResourceSet{});
     assert(!rulesGame.upgradeSettlement(1, 0));
 
+    // Dice production: settlements receive one resource, cities receive two,
+    // and all production is transferred from the bank.
+    catan::GameState productionGame(3, 9090);
+    assert(productionGame.addPlayer(0, "D1"));
+    assert(productionGame.addPlayer(1, "D2"));
+    assert(productionGame.addPlayer(2, "D3"));
+    int productionTileId = -1;
+    for (int tileId = 0; tileId < catan::BoardTopology::TileCount; ++tileId) {
+        if (!productionGame.board().tile(tileId).hasRobber) {
+            productionTileId = tileId;
+            break;
+        }
+    }
+    assert(productionTileId >= 0);
+    const auto& productionTile = productionGame.board().tile(productionTileId);
+    assert(productionGame.placeBuilding(0, productionTile.vertices[0], catan::BuildingType::Settlement));
+    assert(productionGame.placeBuilding(1, productionTile.vertices[3], catan::BuildingType::City));
+    assert(productionGame.startSetup());
+    assert(productionGame.startPlaying());
+    const int productionNumber = productionTile.tokenNumber;
+    const auto productionResource = productionTile.resource;
+    const auto production = productionGame.resolveDiceRoll(
+        productionNumber == 7 ? 1 : (productionNumber == 2 ? 1 : productionNumber / 2),
+        productionNumber == 7 ? 6 : (productionNumber == 2 ? 1 : productionNumber - productionNumber / 2));
+    assert(production.total == productionNumber);
+    assert(production.productionResolved);
+    int expectedProduction = 0;
+    for (int tileId = 0; tileId < catan::BoardTopology::TileCount; ++tileId) {
+        const auto& tile = productionGame.board().tile(tileId);
+        if (tile.tokenNumber != productionNumber || tile.hasRobber) continue;
+        for (int vertexId : tile.vertices) {
+            if (productionGame.vertex(vertexId).ownerPlayerId >= 0) {
+                expectedProduction += productionGame.vertex(vertexId).building == catan::BuildingType::City ? 2 : 1;
+            }
+        }
+    }
+    int actualProduction = 0;
+    for (int playerId = 0; playerId < 2; ++playerId) {
+        const auto& resources = productionGame.player(playerId).resources;
+        switch (productionResource) {
+            case catan::ResourceType::Wood: actualProduction += resources.wood; break;
+            case catan::ResourceType::Brick: actualProduction += resources.brick; break;
+            case catan::ResourceType::Wheat: actualProduction += resources.wheat; break;
+            case catan::ResourceType::Wool: actualProduction += resources.wool; break;
+            case catan::ResourceType::Ore: actualProduction += resources.ore; break;
+            case catan::ResourceType::Desert: break;
+        }
+    }
+    assert(actualProduction >= expectedProduction);
+    assert(productionGame.resourceBank().available.total() == 95 - actualProduction);
+
+    const auto invalidRoll = productionGame.resolveDiceRoll(0, 4);
+    assert(invalidRoll.total == 0);
+    assert(!invalidRoll.productionResolved);
+    const auto sevenRoll = productionGame.resolveDiceRoll(1, 6);
+    assert(sevenRoll.total == 7);
+    assert(!sevenRoll.productionResolved);
+
     return 0;
 }
