@@ -266,7 +266,7 @@ private:
             auto session = std::make_shared<ClientSession>();
             session->id = nextSessionId_.fetch_add(1);
             session->socket.store(client);
-            session->sendLine("{\\"ok\\":true,\\"type\\":\\"connected\\",\\"sessionId\\":" +
+            session->sendLine("{\"ok\":true,\"type\":\"connected\",\"sessionId\":" +
                               std::to_string(session->id) + "}");
             std::lock_guard<std::mutex> lock(sessionsMutex_);
             sessions_.push_back(session);
