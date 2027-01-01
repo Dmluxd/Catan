@@ -63,6 +63,41 @@ int main() {
     assert(topology.tileCount()==19);
     assert(topology.vertexCount()==54);
     assert(topology.edgeCount()==72);
+    assert(topology.seed()==12345);
+    std::array<int,6> resourceCounts{};
+    std::array<int,13> tokenCounts{};
+    int robberCount=0;
+    for(int tileId=0;tileId<19;++tileId) {
+        const auto& tile=topology.tile(tileId);
+        const int resource=static_cast<int>(tile.resource);
+        assert(resource>=0&&resource<6);
+        ++resourceCounts[resource];
+        if(tile.hasRobber) {
+            ++robberCount;
+            assert(tile.resource==catan::ResourceType::Desert);
+            assert(tile.tokenNumber==0);
+            assert(topology.robberTileId()==tileId);
+        } else {
+            assert(tile.resource!=catan::ResourceType::Desert);
+            assert(tile.tokenNumber>=2&&tile.tokenNumber<=12);
+            assert(tile.tokenNumber!=7);
+            ++tokenCounts[tile.tokenNumber];
+        }
+    }
+    const std::array<int,6> expectedResources{4,3,4,4,3,1};
+    assert(resourceCounts==expectedResources);
+    assert(robberCount==1);
+    assert(tokenCounts[2]==1&&tokenCounts[12]==1);
+    for(int token:{3,4,5,6,8,9,10,11}) assert(tokenCounts[token]==2);
+    assert(tokenCounts[7]==0);
+
+    catan::BoardTopology sameSeed(12345);
+    for(int tileId=0;tileId<19;++tileId) {
+        assert(topology.tile(tileId).resource==sameSeed.tile(tileId).resource);
+        assert(topology.tile(tileId).tokenNumber==sameSeed.tile(tileId).tokenNumber);
+        assert(topology.tile(tileId).hasRobber==sameSeed.tile(tileId).hasRobber);
+    }
+
     bool usedVertex[54]{};
     int edgeUse[72]{};
     for(int tileId=0;tileId<19;++tileId) {
