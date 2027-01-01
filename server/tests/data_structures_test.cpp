@@ -278,5 +278,78 @@ int main() {
     assert(sevenRoll.total == 7);
     assert(!sevenRoll.productionResolved);
 
+
+    // Boundary and collision coverage for the custom containers.
+    struct ConstantHash {
+        std::size_t operator()(int) const noexcept { return 0; }
+    };
+    HashMap<int, std::string, ConstantHash> collisionMap;
+    for (int i = 0; i < 80; ++i) assert(collisionMap.put(i, std::to_string(i)));
+    assert(collisionMap.size() == 80);
+    for (int i = 0; i < 80; ++i) assert(collisionMap.get(i) && *collisionMap.get(i) == std::to_string(i));
+    assert(!collisionMap.put(17, "updated"));
+    assert(*collisionMap.get(17) == "updated");
+    assert(collisionMap.remove(0));
+    assert(collisionMap.remove(79));
+    assert(!collisionMap.remove(79));
+    assert(collisionMap.size() == 78);
+
+    DynamicArray<int> copiedArray = a;
+    assert(copiedArray.size() == a.size() && copiedArray[0] == 42);
+    DynamicArray<int> movedArray = std::move(copiedArray);
+    assert(movedArray.size() == a.size() && copiedArray.empty());
+    movedArray.clear();
+    assert(movedArray.empty());
+
+    bool emptyQueueRejected = false;
+    try { (void)q.dequeue(); } catch (const std::out_of_range&) { emptyQueueRejected = true; }
+    assert(emptyQueueRejected);
+    bool emptyHeapRejected = false;
+    try { (void)heap.extractMin(); } catch (const std::out_of_range&) { emptyHeapRejected = true; }
+    assert(emptyHeapRejected);
+
+    // AVL insertion/removal sequences exercise all rebalancing directions and duplicates.
+    AVLTree<int> balanced;
+    for (int i = 0; i < 100; ++i) assert(balanced.insert(i));
+    for (int i = 0; i < 100; ++i) assert(!balanced.insert(i));
+    for (int i = 0; i < 100; i += 2) assert(balanced.remove(i));
+    for (int i = 0; i < 100; i += 2) assert(!balanced.remove(i));
+    assert(balanced.size() == 50);
+    for (int i = 1; i < 100; i += 2) assert(balanced.find(i) != nullptr);
+    int sortedCount = 0;
+    int previousValue = -1;
+    balanced.inOrder([&](int value) {
+        assert(value > previousValue);
+        previousValue = value;
+        ++sortedCount;
+    });
+    assert(sortedCount == 50);
+
+    int duplicateValues[] = {4, 1, 4, 2, 1, 3, 3, 0};
+    mergeSort(duplicateValues, 8);
+    for (int i = 1; i < 8; ++i) assert(duplicateValues[i - 1] <= duplicateValues[i]);
+    assert(lowerBound(duplicateValues, 8, -1) == 0);
+    assert(lowerBound(duplicateValues, 8, 4) == 6);
+    assert(lowerBound(duplicateValues, 8, 9) == 8);
+    assert(lowerBound(static_cast<const int*>(nullptr), 0, 5) == 0);
+    mergeSort(duplicateValues, 0);
+    mergeSort(duplicateValues, 1);
+
+    // An opponent's building can be a destination, but cannot be crossed.
+    catan::BoardGraph blockedSearch;
+    assert(blockedSearch.addEdge(0, 0, 1, 1));
+    assert(blockedSearch.addEdge(1, 1, 2, 1));
+    assert(blockedSearch.setVertexOwner(1, 2));
+    const int blockedSource[] = {0};
+    const auto opponentEndpoint = blockedSearch.minimumNewRoads(1, blockedSource, 1, 1);
+    assert(opponentEndpoint.found && opponentEndpoint.newRoadCount == 1);
+    assert(!blockedSearch.minimumNewRoads(1, blockedSource, 1, 2).found);
+    assert(!blockedSearch.minimumRoadCost(1, blockedSource, 1, 2).found);
+    assert(!blockedSearch.minimumNewRoads(1, nullptr, 1, 2).found);
+    assert(!blockedSearch.minimumRoadCost(1, nullptr, 1, 2).found);
+    assert(!blockedSearch.addEdge(-1, 3, 4, 1));
+    assert(!blockedSearch.addEdge(2, 3, 4, 0));
+    assert(!blockedSearch.addEdge(2, 3, 3, 1));
+
     return 0;
 }
