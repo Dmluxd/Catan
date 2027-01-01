@@ -31,16 +31,17 @@ int main() {
     assert(graph.neighbors(1).size()==2);
 
     const int source[]={0};
-    auto byRoads=graph.minimumNewRoads(source,1,2);
+    auto byRoads=graph.minimumNewRoads(1,source,1,2);
     assert(byRoads.found&&byRoads.newRoadCount==2);
     assert(byRoads.edges.size()==2);
-    auto byCost=graph.minimumRoadCost(source,1,2);
+    auto byCost=graph.minimumRoadCost(1,source,1,2);
     assert(byCost.found&&byCost.totalCost==2);
     assert(byCost.woodCost==2&&byCost.brickCost==2);
     assert(byCost.edges.size()==2);
     assert(byCost.edges[0]==2&&byCost.edges[1]==3);
 
     assert(graph.setOwner(0,1));
+    assert(!graph.setOwner(0,2));
     assert(graph.edge(0)->owner==1);
     assert(graph.setOwner(1,1));
     assert(graph.setOwner(2,1));
