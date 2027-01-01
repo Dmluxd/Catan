@@ -174,5 +174,33 @@ int main() {
     assert(game.phase()==catan::GamePhase::Finished);
     assert(!game.finish(1));
 
+    // Rule-checked construction: setup placement, distance rule, road connectivity,
+    // weighted road cost, turn ownership and city upgrade cost.
+    catan::GameState rulesGame(3, 2027);
+    assert(rulesGame.addPlayer(0, "R1"));
+    assert(rulesGame.addPlayer(1, "R2"));
+    assert(rulesGame.addPlayer(2, "R3"));
+    assert(rulesGame.startSetup());
+    assert(rulesGame.buildSettlement(0, 0));
+    assert(!rulesGame.buildSettlement(1, rulesGame.board().graph().neighbors(0)[0].neighbor));
+    const auto& startAdjacency = rulesGame.board().graph().neighbors(0);
+    assert(startAdjacency.size() > 0);
+    const int firstRoadId = startAdjacency[0].edgeId;
+    const int roadCost = rulesGame.edge(firstRoadId).roadLength;
+    assert(rulesGame.buildRoad(0, firstRoadId));
+    assert(rulesGame.player(0).roadsBuilt == 1);
+    assert(rulesGame.player(0).resources == catan::ResourceSet{});
+    assert(rulesGame.resourceBank().available.wood == 19 + roadCost);
+    assert(rulesGame.resourceBank().available.brick == 19 + roadCost);
+    assert(rulesGame.startPlaying());
+    assert(rulesGame.adjustResources(0, {0, 0, 2, 0, 3}));
+    assert(rulesGame.upgradeSettlement(0, 0));
+    assert(rulesGame.vertex(0).building == catan::BuildingType::City);
+    assert(rulesGame.player(0).citiesBuilt == 1);
+    assert(rulesGame.player(0).settlementsBuilt == 0);
+    assert(rulesGame.player(0).victoryPoints == 2);
+    assert(rulesGame.player(0).resources == catan::ResourceSet{});
+    assert(!rulesGame.upgradeSettlement(1, 0));
+
     return 0;
 }
