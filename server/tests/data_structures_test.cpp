@@ -186,7 +186,6 @@ int main() {
     const auto& startAdjacency = rulesGame.board().graph().neighbors(0);
     assert(startAdjacency.size() > 0);
     const int firstRoadId = startAdjacency[0].edgeId;
-    const int roadCost = rulesGame.edge(firstRoadId).roadLength;
     assert(rulesGame.buildRoad(0, firstRoadId));
     assert(rulesGame.player(0).roadsBuilt == 1);
     assert(rulesGame.player(0).resources == catan::ResourceSet{});
