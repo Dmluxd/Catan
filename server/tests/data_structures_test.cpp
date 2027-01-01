@@ -1,5 +1,6 @@
 #include "catan/data_structures.hpp"
 #include "catan/board_graph.hpp"
+#include "catan/board_topology.hpp"
 #include <cassert>
 #include <string>
 
@@ -56,5 +57,27 @@ int main() {
     for(int edgeId=0;edgeId<3;++edgeId) assert(blocked.setOwner(edgeId,1));
     assert(blocked.setVertexOwner(1,2));
     assert(blocked.longestRoad(1)==2);
+
+    catan::BoardTopology topology(12345);
+    assert(topology.tileCount()==19);
+    assert(topology.vertexCount()==54);
+    assert(topology.edgeCount()==72);
+    bool usedVertex[54]{};
+    int edgeUse[72]{};
+    for(int tileId=0;tileId<19;++tileId) {
+        const auto& tile=topology.tile(tileId);
+        for(int i=0;i<6;++i) {
+            assert(tile.vertices[i]>=0&&tile.vertices[i]<54);
+            assert(tile.edges[i]>=0&&tile.edges[i]<72);
+            usedVertex[tile.vertices[i]]=true;
+            ++edgeUse[tile.edges[i]];
+            assert(tile.vertices[i]!=tile.vertices[(i+1)%6]);
+        }
+    }
+    for(bool used:usedVertex) assert(used);
+    for(int count:edgeUse) assert(count==1||count==2);
+    for(int vertex=0;vertex<54;++vertex) {
+        assert(topology.graph().neighbors(vertex).size()<=3);
+    }
     return 0;
 }
