@@ -332,7 +332,8 @@ public:
                                roadCanConnectAt(candidate.endpointB, playerId);
         if (!connected) return false;
         const int amount = candidate.roadLength;
-        const ResourceSet cost{amount, amount, 0, 0, 0};
+        const ResourceSet cost = phase_ == GamePhase::Setup
+            ? ResourceSet{} : ResourceSet{amount, amount, 0, 0, 0};
         if (!payCost(playerId, cost)) return false;
         if (!placeRoad(playerId, edgeId)) {
             refundCost(playerId, cost);
