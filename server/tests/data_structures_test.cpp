@@ -19,7 +19,7 @@ int main() {
 
     AVLTree<int> tree;for(int v:{30,20,40,10,25,35,50,5})assert(tree.insert(v));assert(tree.find(25));assert(tree.remove(20));assert(!tree.find(20));assert(tree.size()==7);
 
-    int values[]={8,3,7,1,9,2};mergeSort(values,6);for(int i=1;i<6;++i)assert(values[i-1]<=values[i]);assert(lowerBound(values,6,7)==4);
+    int values[]={8,3,7,1,9,2};mergeSort(values,6);for(int i=1;i<6;++i)assert(values[i-1]<=values[i]);assert(lowerBound(values,6,7)==3);
 
     catan::BoardGraph graph;
     assert(graph.addEdge(0,0,1,2));
