@@ -258,7 +258,7 @@ private:
                     continue;
                 }
                 if (!enqueue({session, std::move(line)})) {
-                    session->sendLine("{\\"ok\\":false,\\"error\\":\\"server_busy_retry_later\\"}");
+                    session->sendLine("{\"ok\":false,\"error\":\"server_busy_retry_later\"}");
                 }
             }
         }
