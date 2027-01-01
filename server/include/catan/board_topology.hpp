@@ -1,6 +1,7 @@
 #pragma once
 
 #include "catan/board_graph.hpp"
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <random>
@@ -23,6 +24,7 @@ struct Tile {
     int axialR{0};
     ResourceType resource{ResourceType::Desert};
     int tokenNumber{0};
+    bool hasRobber{false};
     std::array<int, 6> vertices{};
     std::array<int, 6> edges{};
 };
@@ -36,12 +38,18 @@ class BoardTopology {
 public:
     static constexpr int TileCount = 19;
     static constexpr std::array<int, 5> RowLengths{3, 4, 5, 4, 3};
+    static constexpr std::array<int, 6> ResourceCounts{4, 3, 4, 4, 3, 1};
+    static constexpr std::array<int, 18> NumberTokens{
+        2, 12, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11
+    };
 
 private:
     BoardGraph graph_;
     std::array<Tile, TileCount> tiles_{};
     std::array<BoardVertexPosition, BoardGraph::VertexCount> vertexPositions_{};
     int vertexCount_{0};
+    int robberTileId_{-1};
+    std::uint32_t seed_{0};
 
     static std::int64_t pointKey(int x, int y) noexcept {
         return (static_cast<std::int64_t>(static_cast<std::uint32_t>(x)) << 32) |
@@ -54,11 +62,35 @@ private:
     }
 
     static void axialRow(int row, int& qStart, int& qEnd) noexcept {
-        // Axial rows for a radius-two hexagon, from top to bottom.
         static constexpr int starts[5] = {0, -1, -2, -2, -2};
         static constexpr int ends[5] = {2, 2, 2, 1, 0};
         qStart = starts[row];
         qEnd = ends[row];
+    }
+
+    void assignTerrainAndTokens(std::mt19937& rng) {
+        std::array<ResourceType, TileCount> resources{
+            ResourceType::Wood, ResourceType::Wood, ResourceType::Wood, ResourceType::Wood,
+            ResourceType::Brick, ResourceType::Brick, ResourceType::Brick,
+            ResourceType::Wheat, ResourceType::Wheat, ResourceType::Wheat, ResourceType::Wheat,
+            ResourceType::Wool, ResourceType::Wool, ResourceType::Wool, ResourceType::Wool,
+            ResourceType::Ore, ResourceType::Ore, ResourceType::Ore,
+            ResourceType::Desert
+        };
+        std::shuffle(resources.begin(), resources.end(), rng);
+        std::array<int, NumberTokens.size()> numbers = NumberTokens;
+        std::shuffle(numbers.begin(), numbers.end(), rng);
+
+        std::size_t numberIndex = 0;
+        for (int i = 0; i < TileCount; ++i) {
+            tiles_[i].resource = resources[i];
+            tiles_[i].hasRobber = resources[i] == ResourceType::Desert;
+            tiles_[i].tokenNumber = tiles_[i].hasRobber ? 0 : numbers[numberIndex++];
+            if (tiles_[i].hasRobber) robberTileId_ = i;
+        }
+        if (numberIndex != NumberTokens.size() || robberTileId_ < 0) {
+            throw std::logic_error("Invalid resource or number-token distribution");
+        }
     }
 
 public:
@@ -67,12 +99,10 @@ public:
     }
 
     void build(std::uint32_t seed = 0xCA7A2027u) {
-        // This object is intended to be built once. Rebuilding would require clearing
-        // the graph's adjacency lists, so reject accidental repeated construction.
         if (vertexCount_ != 0 || graph_.edgeCount() != 0) {
             throw std::logic_error("BoardTopology::build may only be called once");
         }
-
+        seed_ = seed;
         ds::HashMap<std::int64_t, int> vertexIds;
         ds::HashMap<std::int64_t, int> edgeIds;
         std::mt19937 rng(seed);
@@ -89,8 +119,6 @@ public:
                 tile.id = tileIndex;
                 tile.axialQ = q;
                 tile.axialR = axialR;
-
-                // Integer pointy-top hex geometry. The scale preserves exact shared corners.
                 const int centerX = 4 * q + 2 * axialR;
                 const int centerY = 3 * axialR;
                 static constexpr int cornerX[6] = {0, 2, 2, 0, -2, -2};
@@ -141,6 +169,7 @@ public:
             graph_.edgeCount() != BoardGraph::EdgeCapacity) {
             throw std::logic_error("Invalid Catan topology: expected 19 tiles, 54 vertices and 72 edges");
         }
+        assignTerrainAndTokens(rng);
     }
 
     const BoardGraph& graph() const noexcept { return graph_; }
@@ -159,6 +188,8 @@ public:
     int tileCount() const noexcept { return TileCount; }
     int vertexCount() const noexcept { return vertexCount_; }
     int edgeCount() const noexcept { return graph_.edgeCount(); }
+    int robberTileId() const noexcept { return robberTileId_; }
+    std::uint32_t seed() const noexcept { return seed_; }
 };
 
 } // namespace catan
