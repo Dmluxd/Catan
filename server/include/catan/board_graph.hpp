@@ -175,6 +175,7 @@ public:
     // Edge weight is the required wood amount and also the required brick amount.
     RoadPath minimumRoadCost(int playerId, const int* sources, std::size_t sourceCount, int target) const {
         validateTarget(target);
+        if (playerId < 0) throw std::invalid_argument("Invalid player ID");
         RoadPath result;
         if (!sources || sourceCount == 0) return result;
 
