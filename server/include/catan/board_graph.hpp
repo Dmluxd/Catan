@@ -26,6 +26,8 @@ struct RoadPath {
     ds::DynamicArray<int> vertices;
     ds::DynamicArray<int> edges;
     int totalCost{0};
+    int woodCost{0};
+    int brickCost{0};
     int newRoadCount{0};
     bool found{false};
 };
@@ -160,6 +162,8 @@ public:
         reconstructPath(target, parentVertex, parentEdge, result);
         result.newRoadCount = static_cast<int>(result.edges.size());
         result.totalCost = result.newRoadCount;
+        result.woodCost = result.newRoadCount;
+        result.brickCost = result.newRoadCount;
         result.found = true;
         return result;
     }
@@ -228,6 +232,8 @@ public:
         if (distance[target] == Infinity) return result;
         reconstructPath(target, parentVertex, parentEdge, result);
         result.totalCost = distance[target];
+        result.woodCost = distance[target];
+        result.brickCost = distance[target];
         result.newRoadCount = static_cast<int>(result.edges.size());
         result.found = true;
         return result;
