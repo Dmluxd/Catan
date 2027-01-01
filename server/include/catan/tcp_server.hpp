@@ -66,7 +66,8 @@ struct ClientSession {
 
     void close() {
         std::lock_guard<std::mutex> lock(sendMutex);
-        if (!closed.exchange(true)) {
+        closed.store(true);
+        if (socket != InvalidSocket) {
 #ifdef _WIN32
             shutdown(socket, SD_BOTH);
 #else
@@ -221,12 +222,14 @@ private:
     std::condition_variable queueReady_;
     std::mutex gameMutex_;
 
-    void enqueue(Request request) {
+    bool enqueue(Request request) {
         {
             std::lock_guard<std::mutex> lock(queueMutex_);
+            if (requests_.size() >= 1024) return false;
             requests_.enqueue(std::move(request));
         }
         queueReady_.notify_one();
+        return true;
     }
 
     void receiveLoop(const std::shared_ptr<ClientSession>& session) {
@@ -254,7 +257,9 @@ private:
                     session->sendLine("{\"ok\":false,\"error\":\"request_too_large\"}");
                     continue;
                 }
-                enqueue({session, std::move(line)});
+                if (!enqueue({session, std::move(line)})) {
+                    session->sendLine("{\\"ok\\":false,\\"error\\":\\"server_busy_retry_later\\"}");
+                }
             }
         }
         session->close();
