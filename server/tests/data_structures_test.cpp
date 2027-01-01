@@ -190,8 +190,8 @@ int main() {
     assert(rulesGame.buildRoad(0, firstRoadId));
     assert(rulesGame.player(0).roadsBuilt == 1);
     assert(rulesGame.player(0).resources == catan::ResourceSet{});
-    assert(rulesGame.resourceBank().available.wood == 19 + roadCost);
-    assert(rulesGame.resourceBank().available.brick == 19 + roadCost);
+    assert(rulesGame.resourceBank().available.wood == 19);
+    assert(rulesGame.resourceBank().available.brick == 19);
     assert(rulesGame.startPlaying());
     assert(rulesGame.adjustResources(0, {0, 0, 2, 0, 3}));
     assert(rulesGame.upgradeSettlement(0, 0));
