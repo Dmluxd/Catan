@@ -65,6 +65,7 @@ struct ClientSession {
     }
 
     void close() {
+        std::lock_guard<std::mutex> lock(sendMutex);
         if (!closed.exchange(true)) {
 #ifdef _WIN32
             shutdown(socket, SD_BOTH);
