@@ -1,6 +1,7 @@
 #include "catan/data_structures.hpp"
 #include "catan/board_graph.hpp"
 #include "catan/board_topology.hpp"
+#include "catan/game_model.hpp"
 #include <cassert>
 #include <string>
 
@@ -115,5 +116,63 @@ int main() {
     for(int vertex=0;vertex<54;++vertex) {
         assert(topology.graph().neighbors(vertex).size()<=3);
     }
+    // Core game model: lobby, players, atomic resources, board entities and trades.
+    catan::GameState game(3, 777);
+    assert(game.phase()==catan::GamePhase::Lobby);
+    assert(game.playerCount()==3);
+    assert(!game.addPlayer(0, ""));
+    assert(game.addPlayer(0, "Alice"));
+    assert(game.addPlayer(1, "Bob"));
+    assert(game.addPlayer(2, "Carol"));
+    assert(!game.addPlayer(2, "Carol"));
+    assert(game.allPlayersJoined());
+    assert(game.startSetup());
+    assert(!game.addPlayer(3, "Dave"));
+    assert(game.startPlaying());
+    assert(game.currentPlayerId()==0);
+
+    const auto versionBeforeGrant=game.stateVersion();
+    assert(game.adjustResources(0, {3, 2, 1, 1, 0}));
+    assert(game.stateVersion()==versionBeforeGrant+1);
+    const auto resourcesBeforeInvalid=game.player(0).resources;
+    assert(!game.adjustResources(0, {-4, 0, 0, 0, 0}));
+    assert(game.player(0).resources==resourcesBeforeInvalid);
+    assert(game.adjustResources(1, {0, 0, 2, 0, 1}));
+    assert(game.transferResources(0, 1, {1, 1, 0, 0, 0}));
+    assert(game.player(0).resources==catan::ResourceSet{2,1,1,1,0});
+    assert(game.player(1).resources==catan::ResourceSet{1,1,2,0,1});
+    assert(!game.transferResources(0, 1, {99,0,0,0,0}));
+
+    assert(game.placeBuilding(0, 10, catan::BuildingType::Settlement));
+    assert(game.vertex(10).ownerPlayerId==0);
+    assert(game.vertex(10).building==catan::BuildingType::Settlement);
+    assert(game.board().graph().vertexOwner(10)==0);
+    assert(!game.placeBuilding(1, 10, catan::BuildingType::Settlement));
+    assert(game.placeRoad(0, 0));
+    assert(game.edge(0).ownerPlayerId==0);
+    assert(game.board().graph().edge(0)->owner==0);
+    assert(!game.placeRoad(1, 0));
+
+    assert(game.addTrade(0, 1, {1,0,0,0,0}, {0,0,1,0,0}));
+    assert(game.trades().size()==1);
+    const auto tradeId=game.trades()[0].id;
+    assert(!game.acceptTrade(tradeId, 2));
+    assert(game.acceptTrade(tradeId, 1));
+    assert(game.trades()[0].accepted);
+    assert(!game.acceptTrade(tradeId, 1));
+
+    assert(game.addTrade(1, -1, {0,0,1,0,0}, {0,0,0,1,0}));
+    const auto cancelId=game.trades()[1].id;
+    assert(game.cancelTrade(cancelId, 1));
+    assert(game.trades()[1].cancelled);
+    assert(!game.cancelTrade(cancelId, 1));
+
+    assert(game.addDevelopmentCard(0, catan::DevelopmentCardType::Knight));
+    assert(game.player(0).developmentCards.size()==1);
+    assert(game.events().size()>=10);
+    assert(game.finish(0));
+    assert(game.phase()==catan::GamePhase::Finished);
+    assert(!game.finish(1));
+
     return 0;
 }
