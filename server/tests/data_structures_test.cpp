@@ -73,24 +73,22 @@ int main() {
     catan::BoardGraph weighted;
     assert(weighted.addEdge(0, 0, 3, 3));
     assert(weighted.addEdge(1, 0, 1, 1));
-    assert(weighted.addEdge(2, 1, 2, 1));
-    assert(weighted.addEdge(3, 2, 3, 1));
+    assert(weighted.addEdge(2, 1, 3, 1));
     const int weightedSource[] = {0};
     const auto weightedByRoads = weighted.minimumNewRoads(0, weightedSource, 1, 3);
     const auto weightedByCost = weighted.minimumRoadCost(0, weightedSource, 1, 3);
     assert(weightedByRoads.found && weightedByRoads.newRoadCount == 1);
-    assert(weightedByCost.found && weightedByCost.totalCost == 3);
-    assert(weightedByCost.newRoadCount == 3);
-    assert(weightedByCost.edges.size() == 3);
-    assert(weightedByCost.edges[0] == 1 && weightedByCost.edges[1] == 2 &&
-           weightedByCost.edges[2] == 3);
+    assert(weightedByCost.found && weightedByCost.totalCost == 2);
+    assert(weightedByCost.newRoadCount == 2);
+    assert(weightedByCost.edges.size() == 2);
+    assert(weightedByCost.edges[0] == 1 && weightedByCost.edges[1] == 2);
 
     // Multi-source search starts from the closest reachable source and handles
     // invalid/duplicate source IDs without corrupting the reconstructed path.
-    const int multipleSources[] = {-4, 0, 0, 2, 99};
+    const int multipleSources[] = {-4, 0, 0, 1, 99};
     const auto multiSource = weighted.minimumRoadCost(0, multipleSources, 5, 3);
     assert(multiSource.found && multiSource.totalCost == 1);
-    assert(multiSource.edges.size() == 1 && multiSource.edges[0] == 3);
+    assert(multiSource.edges.size() == 1 && multiSource.edges[0] == 2);
 
     catan::BoardTopology topology(12345);
     assert(topology.tileCount()==19);
