@@ -159,10 +159,11 @@ public:
         }
         winsockStarted_ = true;
 #endif
-        listener_ = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-        if (listener_ == InvalidSocket) { cleanupPlatform(); running_.store(false); return false; }
+        const Socket createdListener = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        listener_.store(createdListener);
+        if (createdListener == InvalidSocket) { cleanupPlatform(); running_.store(false); return false; }
         int reuse = 1;
-        setsockopt(listener_, SOL_SOCKET, SO_REUSEADDR,
+        setsockopt(createdListener, SOL_SOCKET, SO_REUSEADDR,
 #ifdef _WIN32
                    reinterpret_cast<const char*>(&reuse),
 #else
@@ -173,9 +174,9 @@ public:
         endpoint.sin_family = AF_INET;
         endpoint.sin_port = htons(port_);
         if (inet_pton(AF_INET, address_.c_str(), &endpoint.sin_addr) != 1 ||
-            ::bind(listener_, reinterpret_cast<sockaddr*>(&endpoint), sizeof(endpoint)) != 0 ||
-            ::listen(listener_, 16) != 0) {
-            closeSocket(listener_); listener_ = InvalidSocket;
+            ::bind(createdListener, reinterpret_cast<sockaddr*>(&endpoint), sizeof(endpoint)) != 0 ||
+            ::listen(createdListener, 16) != 0) {
+            closeSocket(listener_.exchange(InvalidSocket));
             cleanupPlatform(); running_.store(false); return false;
         }
 #ifdef _WIN32
@@ -183,7 +184,7 @@ public:
 #else
         socklen_t length = sizeof(endpoint);
 #endif
-        if (getsockname(listener_, reinterpret_cast<sockaddr*>(&endpoint), &length) == 0)
+        if (getsockname(createdListener, reinterpret_cast<sockaddr*>(&endpoint), &length) == 0)
             boundPort_.store(ntohs(endpoint.sin_port));
         dispatcherThread_ = std::thread([this] { dispatchLoop(); });
         acceptThread_ = std::thread([this] { acceptLoop(); });
@@ -192,14 +193,14 @@ public:
 
     void stop() {
         if (!running_.exchange(false)) return;
-        if (listener_ != InvalidSocket) {
+        const Socket listeningSocket = listener_.exchange(InvalidSocket);
+        if (listeningSocket != InvalidSocket) {
 #ifdef _WIN32
-            shutdown(listener_, SD_BOTH);
+            shutdown(listeningSocket, SD_BOTH);
 #else
-            shutdown(listener_, SHUT_RDWR);
+            shutdown(listeningSocket, SHUT_RDWR);
 #endif
-            closeSocket(listener_);
-            listener_ = InvalidSocket;
+            closeSocket(listeningSocket);
         }
         {
             std::lock_guard<std::mutex> lock(sessionsMutex_);
@@ -231,7 +232,7 @@ public:
 private:
     GameState& game_;
     std::atomic<bool> running_{false};
-    Socket listener_{InvalidSocket};
+    std::atomic<Socket> listener_{InvalidSocket};
     std::atomic<std::uint16_t> boundPort_{0};
     std::thread acceptThread_;
     std::thread dispatcherThread_;
@@ -257,7 +258,7 @@ private:
 #else
             socklen_t peerLength = sizeof(peer);
 #endif
-            Socket client = ::accept(listener_, reinterpret_cast<sockaddr*>(&peer), &peerLength);
+            Socket client = ::accept(listener_.load(), reinterpret_cast<sockaddr*>(&peer), &peerLength);
             if (client == InvalidSocket) {
                 if (!running_.load()) break;
                 continue;
