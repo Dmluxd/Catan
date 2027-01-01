@@ -1,0 +1,360 @@
+#pragma once
+
+#include "catan/board_topology.hpp"
+#include "catan/data_structures.hpp"
+
+#include <array>
+#include <cstdint>
+#include <stdexcept>
+#include <string>
+#include <utility>
+
+namespace catan {
+
+enum class GamePhase : std::uint8_t {
+    Lobby,
+    Setup,
+    Playing,
+    Finished
+};
+
+enum class BuildingType : std::uint8_t {
+    None,
+    Settlement,
+    City
+};
+
+enum class DevelopmentCardType : std::uint8_t {
+    Knight,
+    RoadBuilding,
+    YearOfPlenty,
+    Monopoly,
+    VictoryPoint
+};
+
+struct ResourceSet {
+    int wood{0};
+    int brick{0};
+    int wheat{0};
+    int wool{0};
+    int ore{0};
+
+    int total() const noexcept { return wood + brick + wheat + wool + ore; }
+    bool nonNegative() const noexcept {
+        return wood >= 0 && brick >= 0 && wheat >= 0 && wool >= 0 && ore >= 0;
+    }
+    bool contains(const ResourceSet& cost) const noexcept {
+        return wood >= cost.wood && brick >= cost.brick &&
+               wheat >= cost.wheat && wool >= cost.wool && ore >= cost.ore;
+    }
+    ResourceSet& operator+=(const ResourceSet& other) noexcept {
+        wood += other.wood; brick += other.brick; wheat += other.wheat;
+        wool += other.wool; ore += other.ore;
+        return *this;
+    }
+    ResourceSet& operator-=(const ResourceSet& other) noexcept {
+        wood -= other.wood; brick -= other.brick; wheat -= other.wheat;
+        wool -= other.wool; ore -= other.ore;
+        return *this;
+    }
+    friend ResourceSet operator+(ResourceSet a, const ResourceSet& b) noexcept { return a += b; }
+    friend ResourceSet operator-(ResourceSet a, const ResourceSet& b) noexcept { return a -= b; }
+    friend bool operator==(const ResourceSet& a, const ResourceSet& b) noexcept {
+        return a.wood == b.wood && a.brick == b.brick && a.wheat == b.wheat &&
+               a.wool == b.wool && a.ore == b.ore;
+    }
+};
+
+struct Player {
+    int id{-1};
+    std::string name;
+    ResourceSet resources{};
+    int victoryPoints{0};
+    int knightsPlayed{0};
+    int roadsBuilt{0};
+    int settlementsBuilt{0};
+    int citiesBuilt{0};
+    bool connected{false};
+    bool ready{false};
+    ds::DynamicArray<DevelopmentCardType> developmentCards;
+};
+
+struct Vertex {
+    int id{-1};
+    int ownerPlayerId{-1};
+    BuildingType building{BuildingType::None};
+};
+
+struct Edge {
+    int id{-1};
+    int endpointA{-1};
+    int endpointB{-1};
+    int roadLength{1};
+    int ownerPlayerId{-1};
+};
+
+struct Trade {
+    std::uint64_t id{0};
+    int proposerPlayerId{-1};
+    int targetPlayerId{-1}; // -1 means offered to every other player.
+    ResourceSet offered{};
+    ResourceSet requested{};
+    bool accepted{false};
+    bool cancelled{false};
+};
+
+struct GameEvent {
+    std::uint64_t sequence{0};
+    std::uint64_t stateVersion{0};
+    int actorPlayerId{-1};
+    std::string type;
+    std::string publicDescription;
+    std::string privateDescription;
+};
+
+struct MatchResult {
+    std::uint64_t matchId{0};
+    std::string startedAt;
+    std::string finishedAt;
+    int winnerPlayerId{-1};
+    int turnCount{0};
+    ds::DynamicArray<Player> players;
+};
+
+struct PlayerProfile {
+    std::string name;
+    int matchesPlayed{0};
+    int matchesWon{0};
+    int totalVictoryPoints{0};
+    int bestVictoryPoints{0};
+};
+
+struct ResourceBank {
+    ResourceSet available{};
+};
+
+class GameState {
+public:
+    static constexpr int MinimumPlayers = 3;
+    static constexpr int MaximumPlayers = 4;
+
+private:
+    BoardTopology board_;
+    std::array<Player, MaximumPlayers> players_{};
+    std::array<Vertex, BoardGraph::VertexCount> vertices_{};
+    std::array<Edge, BoardGraph::EdgeCapacity> edges_{};
+    ResourceBank bank_{};
+    ds::DynamicArray<GameEvent> events_;
+    ds::DynamicArray<Trade> trades_;
+    int playerCount_{0};
+    int currentPlayerIndex_{0};
+    GamePhase phase_{GamePhase::Lobby};
+    std::uint64_t stateVersion_{0};
+    std::uint64_t nextEventSequence_{1};
+    std::uint64_t nextTradeId_{1};
+    int turnCount_{0};
+
+public:
+    explicit GameState(int playerCount, std::uint32_t seed = 0xCA7A2027u)
+        : board_(seed), playerCount_(playerCount) {
+        if (playerCount < MinimumPlayers || playerCount > MaximumPlayers) {
+            throw std::invalid_argument("Catan requires exactly 3 or 4 players");
+        }
+        for (int i = 0; i < BoardGraph::VertexCount; ++i) vertices_[i] = {i, -1, BuildingType::None};
+        for (int i = 0; i < BoardGraph::EdgeCapacity; ++i) {
+            const BoardEdge* source = board_.graph().edge(i);
+            if (!source) throw std::logic_error("Board topology contains a missing edge");
+            edges_[i] = {i, source->a, source->b, source->weight, -1};
+        }
+    }
+
+    bool addPlayer(int id, const std::string& name) {
+        if (phase_ != GamePhase::Lobby || id < 0 || id >= playerCount_ || name.empty()) return false;
+        for (int i = 0; i < playerCount_; ++i) {
+            if (players_[i].id == id) return false;
+            if (!players_[i].name.empty() && players_[i].name == name) return false;
+        }
+        players_[id].id = id;
+        players_[id].name = name;
+        ++stateVersion_;
+        recordEvent(id, "player_joined", name + " joined the match");
+        return true;
+    }
+
+    bool allPlayersJoined() const noexcept {
+        for (int i = 0; i < playerCount_; ++i) if (players_[i].id != i) return false;
+        return true;
+    }
+
+    bool startSetup() {
+        if (phase_ != GamePhase::Lobby || !allPlayersJoined()) return false;
+        phase_ = GamePhase::Setup;
+        ++stateVersion_;
+        recordEvent(-1, "setup_started", "Initial placement phase started");
+        return true;
+    }
+
+    bool startPlaying() {
+        if (phase_ != GamePhase::Setup) return false;
+        phase_ = GamePhase::Playing;
+        currentPlayerIndex_ = 0;
+        ++stateVersion_;
+        recordEvent(-1, "game_started", "Main game phase started");
+        return true;
+    }
+
+    bool finish(int winnerPlayerId) {
+        if (phase_ != GamePhase::Playing || !validPlayerId(winnerPlayerId)) return false;
+        phase_ = GamePhase::Finished;
+        ++stateVersion_;
+        recordEvent(winnerPlayerId, "game_finished", players_[winnerPlayerId].name + " won the match");
+        return true;
+    }
+
+    bool setCurrentPlayer(int playerId) {
+        if (phase_ != GamePhase::Playing || !validPlayerId(playerId)) return false;
+        currentPlayerIndex_ = playerId;
+        ++turnCount_;
+        ++stateVersion_;
+        recordEvent(playerId, "turn_changed", players_[playerId].name + "'s turn");
+        return true;
+    }
+
+    // Atomic resource adjustment: no field is changed unless every resulting balance is valid.
+    bool adjustResources(int playerId, const ResourceSet& delta) {
+        if (!validPlayerId(playerId)) return false;
+        const ResourceSet next = players_[playerId].resources + delta;
+        if (!next.nonNegative()) return false;
+        players_[playerId].resources = next;
+        ++stateVersion_;
+        recordEvent(playerId, "resources_changed", "Player resources updated");
+        return true;
+    }
+
+    bool transferResources(int fromPlayerId, int toPlayerId, const ResourceSet& amount) {
+        if (!validPlayerId(fromPlayerId) || !validPlayerId(toPlayerId) ||
+            fromPlayerId == toPlayerId || !amount.nonNegative() || amount.total() == 0 ||
+            !players_[fromPlayerId].resources.contains(amount)) return false;
+        const ResourceSet fromNext = players_[fromPlayerId].resources - amount;
+        const ResourceSet toNext = players_[toPlayerId].resources + amount;
+        players_[fromPlayerId].resources = fromNext;
+        players_[toPlayerId].resources = toNext;
+        ++stateVersion_;
+        recordEvent(fromPlayerId, "resources_transferred", "Resources transferred between players");
+        return true;
+    }
+
+    bool placeBuilding(int playerId, int vertexId, BuildingType type) {
+        if (!validPlayerId(playerId) || vertexId < 0 || vertexId >= BoardGraph::VertexCount ||
+            (type != BuildingType::Settlement && type != BuildingType::City) ||
+            vertices_[vertexId].building != BuildingType::None) return false;
+        vertices_[vertexId].ownerPlayerId = playerId;
+        vertices_[vertexId].building = type;
+        if (!board_.graph().setVertexOwner(vertexId, playerId)) {
+            vertices_[vertexId] = {vertexId, -1, BuildingType::None};
+            return false;
+        }
+        if (type == BuildingType::Settlement) ++players_[playerId].settlementsBuilt;
+        else ++players_[playerId].citiesBuilt;
+        ++stateVersion_;
+        recordEvent(playerId, type == BuildingType::Settlement ? "settlement_placed" : "city_placed",
+                    "A building was placed");
+        return true;
+    }
+
+    bool placeRoad(int playerId, int edgeId) {
+        if (!validPlayerId(playerId) || edgeId < 0 || edgeId >= BoardGraph::EdgeCapacity ||
+            edges_[edgeId].ownerPlayerId != -1) return false;
+        if (!board_.graph().setOwner(edgeId, playerId)) return false;
+        edges_[edgeId].ownerPlayerId = playerId;
+        ++players_[playerId].roadsBuilt;
+        ++stateVersion_;
+        recordEvent(playerId, "road_placed", "A road was placed");
+        return true;
+    }
+
+    bool addTrade(int proposerPlayerId, int targetPlayerId,
+                  const ResourceSet& offered, const ResourceSet& requested) {
+        if (!validPlayerId(proposerPlayerId) ||
+            (targetPlayerId != -1 && (!validPlayerId(targetPlayerId) || targetPlayerId == proposerPlayerId)) ||
+            !offered.nonNegative() || !requested.nonNegative() ||
+            offered.total() == 0 || requested.total() == 0) return false;
+        trades_.pushBack({nextTradeId_++, proposerPlayerId, targetPlayerId,
+                          offered, requested, false, false});
+        ++stateVersion_;
+        recordEvent(proposerPlayerId, "trade_offered", "A trade offer was created");
+        return true;
+    }
+
+    bool cancelTrade(std::uint64_t tradeId, int playerId) {
+        Trade* trade = findTrade(tradeId);
+        if (!trade || trade->proposerPlayerId != playerId || trade->accepted || trade->cancelled) return false;
+        trade->cancelled = true;
+        ++stateVersion_;
+        recordEvent(playerId, "trade_cancelled", "A trade offer was cancelled");
+        return true;
+    }
+
+    bool acceptTrade(std::uint64_t tradeId, int acceptingPlayerId) {
+        Trade* trade = findTrade(tradeId);
+        if (!trade || trade->accepted || trade->cancelled ||
+            trade->proposerPlayerId == acceptingPlayerId ||
+            (trade->targetPlayerId != -1 && trade->targetPlayerId != acceptingPlayerId) ||
+            !validPlayerId(acceptingPlayerId)) return false;
+        const int proposer = trade->proposerPlayerId;
+        if (!players_[proposer].resources.contains(trade->offered) ||
+            !players_[acceptingPlayerId].resources.contains(trade->requested)) return false;
+        const ResourceSet proposerNext = players_[proposer].resources - trade->offered + trade->requested;
+        const ResourceSet accepterNext = players_[acceptingPlayerId].resources - trade->requested + trade->offered;
+        players_[proposer].resources = proposerNext;
+        players_[acceptingPlayerId].resources = accepterNext;
+        trade->accepted = true;
+        ++stateVersion_;
+        recordEvent(acceptingPlayerId, "trade_accepted", "A trade offer was accepted");
+        return true;
+    }
+
+    bool addDevelopmentCard(int playerId, DevelopmentCardType card) {
+        if (!validPlayerId(playerId)) return false;
+        players_[playerId].developmentCards.pushBack(card);
+        ++stateVersion_;
+        recordEvent(playerId, "development_card_received", "A development card was received");
+        return true;
+    }
+
+    bool validPlayerId(int id) const noexcept { return id >= 0 && id < playerCount_ && players_[id].id == id; }
+    int playerCount() const noexcept { return playerCount_; }
+    int currentPlayerId() const noexcept { return currentPlayerIndex_; }
+    int turnCount() const noexcept { return turnCount_; }
+    GamePhase phase() const noexcept { return phase_; }
+    std::uint64_t stateVersion() const noexcept { return stateVersion_; }
+    const Player& player(int id) const {
+        if (!validPlayerId(id)) throw std::out_of_range("GameState player");
+        return players_[id];
+    }
+    const Vertex& vertex(int id) const {
+        if (id < 0 || id >= BoardGraph::VertexCount) throw std::out_of_range("GameState vertex");
+        return vertices_[id];
+    }
+    const Edge& edge(int id) const {
+        if (id < 0 || id >= BoardGraph::EdgeCapacity) throw std::out_of_range("GameState edge");
+        return edges_[id];
+    }
+    const BoardTopology& board() const noexcept { return board_; }
+    BoardTopology& board() noexcept { return board_; }
+    const ResourceBank& resourceBank() const noexcept { return bank_; }
+    const ds::DynamicArray<GameEvent>& events() const noexcept { return events_; }
+    const ds::DynamicArray<Trade>& trades() const noexcept { return trades_; }
+
+private:
+    Trade* findTrade(std::uint64_t id) noexcept {
+        for (std::size_t i = 0; i < trades_.size(); ++i) if (trades_[i].id == id) return &trades_[i];
+        return nullptr;
+    }
+
+    void recordEvent(int actor, const std::string& type, const std::string& publicDescription) {
+        events_.pushBack({nextEventSequence_++, stateVersion_, actor, type, publicDescription, {}});
+    }
+};
+
+} // namespace catan
