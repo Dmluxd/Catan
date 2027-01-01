@@ -46,6 +46,15 @@ int main() {
     assert(graph.setOwner(3,1));
     assert(graph.longestRoad(1)==4);
     assert(graph.setVertexOwner(1,2));
-    assert(graph.longestRoad(1)==2);
+    // The cycle may still be traversed as a path starting and ending at vertex 1.
+    assert(graph.longestRoad(1)==4);
+
+    catan::BoardGraph blocked;
+    assert(blocked.addEdge(0,0,1,1));
+    assert(blocked.addEdge(1,1,2,1));
+    assert(blocked.addEdge(2,2,3,1));
+    for(int edgeId=0;edgeId<3;++edgeId) assert(blocked.setOwner(edgeId,1));
+    assert(blocked.setVertexOwner(1,2));
+    assert(blocked.longestRoad(1)==2);
     return 0;
 }
