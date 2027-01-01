@@ -1,0 +1,25 @@
+#include "catan/data_structures.hpp"
+#include "catan/board_graph.hpp"
+#include <cassert>
+#include <string>
+
+int main() {
+    using namespace catan::ds;
+    DynamicArray<int> a; for(int i=9;i>=0;--i)a.pushBack(i);
+    assert(a.size()==10&&a[0]==9); a[0]=42; assert(a.at(0)==42);
+
+    Stack<int> st; assert(st.isEmpty()); st.push(4);st.push(7);assert(st.peek()==7);assert(st.pop()==7);assert(st.pop()==4);assert(st.isEmpty());
+
+    CircularQueue<int> q; for(int i=0;i<20;++i)q.enqueue(i);for(int i=0;i<13;++i)assert(q.dequeue()==i);for(int i=20;i<35;++i)q.enqueue(i);for(int i=13;i<35;++i)assert(q.dequeue()==i);assert(q.empty());
+
+    HashMap<int,std::string> map;for(int i=0;i<100;++i)map.put(i,"v"+std::to_string(i));assert(map.size()==100);assert(*map.get(42)=="v42");assert(map.contains(7));assert(map.remove(7));assert(!map.contains(7));
+
+    MinHeap<int> heap;heap.insert(8);heap.insert(2);heap.insert(5);assert(heap.extractMin()==2);assert(heap.extractMin()==5);assert(heap.extractMin()==8);
+
+    AVLTree<int> tree;for(int v:{30,20,40,10,25,35,50,5})assert(tree.insert(v));assert(tree.find(25));assert(tree.remove(20));assert(!tree.find(20));assert(tree.size()==7);
+
+    int values[]={8,3,7,1,9,2};mergeSort(values,6);for(int i=1;i<6;++i)assert(values[i-1]<=values[i]);assert(lowerBound(values,6,7)==4);
+
+    catan::BoardGraph graph;assert(graph.addEdge(0,0,1,2));assert(graph.addEdge(1,1,2,3));assert(!graph.addEdge(2,0,1,1));assert(graph.edgeCount()==2);assert(graph.neighbors(1).size()==2);assert(graph.setOwner(0,1));assert(graph.edge(0)->owner==1);
+    return 0;
+}
