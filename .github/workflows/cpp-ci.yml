@@ -1,0 +1,27 @@
+name: C++ CI
+
+on:
+  push:
+    paths:
+      - "server/**"
+      - ".github/workflows/cpp-ci.yml"
+  pull_request:
+    paths:
+      - "server/**"
+      - ".github/workflows/cpp-ci.yml"
+
+jobs:
+  build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S server -B build -DCMAKE_BUILD_TYPE=Debug
+      - name: Build
+        run: cmake --build build --config Debug --parallel
+      - name: Test
+        run: ctest --test-dir build -C Debug --output-on-failure
