@@ -355,18 +355,18 @@ int main() {
 
     // TCP protocol primitives: UTF-8 payloads, escaped strings and malformed fields.
     {
-        const std::string message = R"({"action":"join","name":"Ali \\"A\\"","note":"ignored"})";
+        const std::string message = R"({"action":"join","name":"Ali \"A\"","note":"ignored"})";
         std::string action;
         std::string name;
         assert(catan::net::validJsonEnvelope(message));
         assert(catan::net::jsonStringField(message, "action", action));
         assert(action == "join");
         assert(catan::net::jsonStringField(message, "name", name));
-        assert(name == "Ali \\"A\\"");
+        assert(name == "Ali \"A\"");
         assert(!catan::net::jsonStringField(R"({"action":7})", "action", action));
-        assert(!catan::net::jsonStringField(R"({"action":"bad\\u1234"})", "action", action));
+        assert(!catan::net::jsonStringField(R"({"action":"bad\u1234"})", "action", action));
         assert(!catan::net::validJsonEnvelope(R"(["not","an","object"])"));
-        assert(catan::net::jsonEscape("a\\nb") == "a\\\\nb");
+        assert(catan::net::jsonEscape("a\nb") == "a\\nb");
     }
 
     return 0;
