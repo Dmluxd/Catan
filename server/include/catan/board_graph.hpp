@@ -87,6 +87,7 @@ public:
     bool setOwner(int edgeId, int playerId) {
         auto* e = edge(edgeId);
         if (!e || playerId < -1) return false;
+        if (playerId >= 0 && e->owner >= 0 && e->owner != playerId) return false;
         e->owner = playerId;
         return true;
     }
@@ -133,6 +134,7 @@ public:
         for (std::size_t i = 0; i < sourceCount; ++i) {
             const int s = sources[i];
             if (s < 0 || s >= VertexCount) continue;
+            if (vertexOwner_[s] >= 0 && vertexOwner_[s] != playerId) continue;
             if (!visited[s]) {
                 visited[s] = true;
                 queue.enqueue(s);
@@ -142,13 +144,13 @@ public:
         while (!queue.empty()) {
             const int u = queue.dequeue();
             if (u == target) break;
-            if (isOpponentVertex(u, sourceCount, sources)) continue;
+            if (isOpponentVertex(u, playerId)) continue;
             const auto& adjacent = adjacency_[u];
             for (std::size_t i = 0; i < adjacent.size(); ++i) {
                 const auto item = adjacent[i];
                 const BoardEdge& e = edges_[item.edgeId];
                 if (e.owner != -1 || visited[item.neighbor]) continue;
-                if (isOpponentVertex(item.neighbor, sourceCount, sources) && item.neighbor != target) {
+                if (isOpponentVertex(item.neighbor, playerId) && item.neighbor != target) {
                     // It can be reached as an endpoint, but cannot be traversed through.
                 }
                 visited[item.neighbor] = true;
@@ -200,6 +202,7 @@ public:
         for (std::size_t i = 0; i < sourceCount; ++i) {
             const int s = sources[i];
             if (s < 0 || s >= VertexCount) continue;
+            if (vertexOwner_[s] >= 0 && vertexOwner_[s] != playerId) continue;
             if (distance[s] != 0) {
                 distance[s] = 0;
                 heap.insert({0, s});
@@ -212,7 +215,7 @@ public:
             if (settled[u] || item.distance != distance[u]) continue;
             settled[u] = true;
             if (u == target) break;
-            if (isOpponentVertex(u, sourceCount, sources)) continue;
+            if (isOpponentVertex(u, playerId)) continue;
 
             const auto& adjacent = adjacency_[u];
             for (std::size_t i = 0; i < adjacent.size(); ++i) {
@@ -244,13 +247,8 @@ private:
         if (target < 0 || target >= VertexCount) throw std::out_of_range("BoardGraph target");
     }
 
-    bool isOpponentVertex(int vertex, std::size_t sourceCount, const int* sources) const {
-        const int owner = vertexOwner_[vertex];
-        if (owner < 0) return false;
-        for (std::size_t i = 0; i < sourceCount; ++i) {
-            if (sources[i] == vertex) return false;
-        }
-        return true;
+    bool isOpponentVertex(int vertex, int playerId) const noexcept {
+        return vertexOwner_[vertex] >= 0 && vertexOwner_[vertex] != playerId;
     }
 
     void longestRoadDfs(int vertex, int playerId, int length,
