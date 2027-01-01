@@ -222,7 +222,6 @@ int main() {
     assert(productionGame.startSetup());
     assert(productionGame.startPlaying());
     const int productionNumber = productionTile.tokenNumber;
-    const auto productionResource = productionTile.resource;
     const auto production = productionGame.resolveDiceRoll(
         productionNumber == 7 ? 1 : (productionNumber == 2 ? 1 : productionNumber / 2),
         productionNumber == 7 ? 6 : (productionNumber == 2 ? 1 : productionNumber - productionNumber / 2));
@@ -238,19 +237,9 @@ int main() {
             }
         }
     }
-    int actualProduction = 0;
-    for (int playerId = 0; playerId < 2; ++playerId) {
-        const auto& resources = productionGame.player(playerId).resources;
-        switch (productionResource) {
-            case catan::ResourceType::Wood: actualProduction += resources.wood; break;
-            case catan::ResourceType::Brick: actualProduction += resources.brick; break;
-            case catan::ResourceType::Wheat: actualProduction += resources.wheat; break;
-            case catan::ResourceType::Wool: actualProduction += resources.wool; break;
-            case catan::ResourceType::Ore: actualProduction += resources.ore; break;
-            case catan::ResourceType::Desert: break;
-        }
-    }
-    assert(actualProduction >= expectedProduction);
+    int actualProduction = productionGame.player(0).resources.total() +
+                          productionGame.player(1).resources.total();
+    assert(actualProduction == expectedProduction);
     assert(productionGame.resourceBank().available.total() == 95 - actualProduction);
 
     const auto invalidRoll = productionGame.resolveDiceRoll(0, 4);
