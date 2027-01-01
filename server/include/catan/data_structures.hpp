@@ -51,6 +51,8 @@ public:
     bool removeFirst(const T& v){Node* p=nullptr;Node* c=head_;while(c){if(c->value==v){if(p)p->next=c->next;else head_=c->next;if(tail_==c)tail_=p;delete c;--size_;return true;}p=c;c=c->next;}return false;}
     T* find(const T& v){for(Node*n=head_;n;n=n->next)if(n->value==v)return &n->value;return nullptr;}
     const T* find(const T& v)const{for(Node*n=head_;n;n=n->next)if(n->value==v)return &n->value;return nullptr;}
+    template<class Predicate> T* findIf(Predicate pred){for(Node*n=head_;n;n=n->next)if(pred(n->value))return &n->value;return nullptr;}
+    template<class Predicate> bool removeIf(Predicate pred){Node*p=nullptr;Node*c=head_;while(c){if(pred(c->value)){if(p)p->next=c->next;else head_=c->next;if(tail_==c)tail_=p;delete c;--size_;return true;}p=c;c=c->next;}return false;}
     template<class F> void forEach(F f)const{for(Node*n=head_;n;n=n->next)f(n->value);}
     void clear()noexcept{while(head_){Node*n=head_;head_=head_->next;delete n;}tail_=nullptr;size_=0;}
     std::size_t size()const noexcept{return size_;} bool empty()const noexcept{return size_==0;}
@@ -90,16 +92,11 @@ class HashMap {
     void rehash(std::size_t n){auto** old=buckets_;auto oldCap=capacity_;allocate(n);size_=0;for(std::size_t i=0;i<oldCap;++i){if(old[i]){old[i]->forEach([this](const Entry&e){put(e.key,e.value);});delete old[i];}}delete[]old;}
 public:
     HashMap(){allocate(capacity_);}HashMap(const HashMap&)=delete;HashMap&operator=(const HashMap&)=delete;~HashMap(){for(std::size_t i=0;i<capacity_;++i)delete buckets_[i];delete[]buckets_;}
-    bool put(const K&k,const V&v){auto idx=hash_(k)%capacity_;if(!buckets_[idx])buckets_[idx]=new SinglyLinkedList<Entry>();auto* e=buckets_[idx]->find(Entry{k,V{}});if(e){e->value=v;return false;}buckets_[idx]->pushFront(Entry{k,v});++size_;if(static_cast<double>(size_)/capacity_>0.75)rehash(capacity_*2);return true;}
-    V* get(const K&k){auto idx=hash_(k)%capacity_;if(!buckets_[idx])return nullptr;auto*e=buckets_[idx]->find(Entry{k,V{}});return e?&e->value:nullptr;}
+    bool put(const K&k,const V&v){auto idx=hash_(k)%capacity_;if(!buckets_[idx])buckets_[idx]=new SinglyLinkedList<Entry>();auto* e=buckets_[idx]->findIf([&](const Entry& item){return equal_(item.key,k);});if(e){e->value=v;return false;}buckets_[idx]->pushFront(Entry{k,v});++size_;if(static_cast<double>(size_)/capacity_>0.75)rehash(capacity_*2);return true;}
+    V* get(const K&k){auto idx=hash_(k)%capacity_;if(!buckets_[idx])return nullptr;auto*e=buckets_[idx]->findIf([&](const Entry& item){return equal_(item.key,k);});return e?&e->value:nullptr;}
     const V* get(const K&k)const{auto idx=hash_(k)%capacity_;if(!buckets_[idx])return nullptr;auto*e=buckets_[idx]->find(Entry{k,V{}});return e?&e->value:nullptr;}
     bool contains(const K&k)const{return get(k)!=nullptr;}
-    bool remove(const K&k){auto idx=hash_(k)%capacity_;if(!buckets_[idx])return false; // remove by key without requiring a default mapped value
-        struct KeyProbe{K key;V value;bool operator==(const KeyProbe&o)const{return key==o.key;}};
-        auto*e=buckets_[idx]->find(Entry{k,V{}});if(!e)return false;
-        // Entry equality is supplied below through its key/value-independent operator.
-        const bool ok=buckets_[idx]->remove(*e);if(ok)--size_;return ok;
-    }
+    bool remove(const K&k){auto idx=hash_(k)%capacity_;if(!buckets_[idx])return false;const bool ok=buckets_[idx]->removeIf([&](const Entry& item){return equal_(item.key,k);});if(ok)--size_;return ok;}
     std::size_t size()const noexcept{return size_;}std::size_t bucketCount()const noexcept{return capacity_;}
 };
 
